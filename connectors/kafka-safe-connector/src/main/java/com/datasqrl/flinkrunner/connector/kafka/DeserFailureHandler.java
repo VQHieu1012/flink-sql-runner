@@ -17,6 +17,7 @@ package com.datasqrl.flinkrunner.connector.kafka;
 
 import static com.datasqrl.flinkrunner.connector.kafka.DeserFailureHandlerOptions.SCAN_DESER_FAILURE_HANDLER;
 import static com.datasqrl.flinkrunner.connector.kafka.DeserFailureHandlerOptions.SCAN_DESER_FAILURE_TOPIC;
+import static com.datasqrl.flinkrunner.connector.kafka.DeserFailureHandlerOptions.SCAN_DESER_FAILURE_VALUE_FIELD;
 
 import java.io.IOException;
 import java.io.Serializable;
@@ -46,7 +47,10 @@ public class DeserFailureHandler implements Serializable {
 
     DeserFailureProducer producer =
         handlerType == DeserFailureHandlerType.KAFKA
-            ? new DeserFailureProducer(tableOptions.get(SCAN_DESER_FAILURE_TOPIC), consumerProps)
+            ? new DeserFailureProducer(
+                tableOptions.get(SCAN_DESER_FAILURE_TOPIC),
+                tableOptions.getOptional(SCAN_DESER_FAILURE_VALUE_FIELD).orElse(null),
+                consumerProps)
             : null;
 
     return new DeserFailureHandler(handlerType, producer);
@@ -73,7 +77,7 @@ public class DeserFailureHandler implements Serializable {
             String.format(
                 "Deserialization failure occurred, sending the record to the configured topic (%s). Topic: %s, Partition: %d, Offset: %s",
                 producer.getTopic(), record.topic(), record.partition(), record.offset()));
-        producer.send(record);
+        producer.send(record, e);
       }
 
       LOG.debug("Failure cause", e);

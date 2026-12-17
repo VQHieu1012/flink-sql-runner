@@ -70,7 +70,9 @@ import java.util.stream.Stream;
 
 import static com.datasqrl.flinkrunner.connector.kafka.DeserFailureHandlerOptions.SCAN_DESER_FAILURE_HANDLER;
 import static com.datasqrl.flinkrunner.connector.kafka.DeserFailureHandlerOptions.SCAN_DESER_FAILURE_TOPIC;
+import static com.datasqrl.flinkrunner.connector.kafka.DeserFailureHandlerOptions.SCAN_DESER_FAILURE_VALUE_FIELD;
 import static com.datasqrl.flinkrunner.connector.kafka.DeserFailureHandlerOptions.validateDeserFailureHandlerOptions;
+import static com.datasqrl.flinkrunner.connector.kafka.DeserFailureHandlerOptions.validateDlqValueField;
 import static com.datasqrl.flinkrunner.connector.kafka.KeyFieldsOptions.SCAN_KEY_FIELDS_READ_FROM_VALUE;
 import static com.datasqrl.flinkrunner.connector.kafka.RateLimitOptions.SCAN_RATE_LIMIT_RECORDS_PER_SECOND;
 import static com.datasqrl.flinkrunner.connector.kafka.RateLimitOptions.scanRateLimitRecordsPerSecond;
@@ -182,6 +184,7 @@ public class SafeKafkaDynamicTableFactory
         options.add(TRANSACTION_NAMING_STRATEGY);
         options.add(SCAN_DESER_FAILURE_HANDLER);
         options.add(SCAN_DESER_FAILURE_TOPIC);
+        options.add(SCAN_DESER_FAILURE_VALUE_FIELD);
         options.add(SCAN_RATE_LIMIT_RECORDS_PER_SECOND);
         options.add(SCAN_KEY_FIELDS_READ_FROM_VALUE);
         options.add(WATERMARK_EMIT_STRATEGY);
@@ -257,6 +260,7 @@ public class SafeKafkaDynamicTableFactory
                 Long.toString(partitionDiscoveryInterval.toMillis()));
 
         final DataType physicalDataType = context.getPhysicalRowDataType();
+        validateDlqValueField(tableOptions, physicalDataType);
 
         final int[] keyProjection = createKeyFormatProjection(tableOptions, physicalDataType);
 

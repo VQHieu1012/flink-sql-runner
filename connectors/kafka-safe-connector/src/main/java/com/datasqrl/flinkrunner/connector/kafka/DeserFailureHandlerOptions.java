@@ -19,6 +19,8 @@ import org.apache.flink.configuration.ConfigOption;
 import org.apache.flink.configuration.ConfigOptions;
 import org.apache.flink.configuration.ReadableConfig;
 import org.apache.flink.table.api.ValidationException;
+import org.apache.flink.table.types.DataType;
+import org.apache.flink.table.types.logical.LogicalTypeRoot;
 import org.apache.flink.util.StringUtils;
 
 public class DeserFailureHandlerOptions {
@@ -30,6 +32,9 @@ public class DeserFailureHandlerOptions {
 
   public static final ConfigOption<String> SCAN_DESER_FAILURE_TOPIC =
       ConfigOptions.key("scan.deser-failure.topic").stringType().noDefaultValue();
+
+  public static final ConfigOption<String> SCAN_DESER_FAILURE_VALUE_FIELD =
+      ConfigOptions.key("scan.deser-failure.value-field").stringType().noDefaultValue();
 
   public static void validateDeserFailureHandlerOptions(ReadableConfig tableOptions) {
     var handler = tableOptions.get(SCAN_DESER_FAILURE_HANDLER);
@@ -52,6 +57,42 @@ public class DeserFailureHandlerOptions {
               DeserFailureHandlerType.KAFKA,
               SCAN_DESER_FAILURE_TOPIC.key()));
     }
+
+    if (handler != DeserFailureHandlerType.KAFKA
+        && tableOptions.getOptional(SCAN_DESER_FAILURE_VALUE_FIELD).isPresent()) {
+      throw new ValidationException(
+          String.format(
+              "'%s' is not set to '%s', but '%s' is specified.",
+              SCAN_DESER_FAILURE_HANDLER.key(),
+              DeserFailureHandlerType.KAFKA,
+              SCAN_DESER_FAILURE_VALUE_FIELD.key()));
+    }
+  }
+
+  public static void validateDlqValueField(ReadableConfig tableOptions, DataType physicalDataType) {
+    tableOptions
+        .getOptional(SCAN_DESER_FAILURE_VALUE_FIELD)
+        .ifPresent(
+            fieldName -> {
+              var fieldNames = DataType.getFieldNames(physicalDataType);
+              int fieldIndex = fieldNames.indexOf(fieldName);
+              if (fieldIndex < 0) {
+                throw new ValidationException(
+                    String.format(
+                        "'%s' refers to unknown physical field '%s'.",
+                        SCAN_DESER_FAILURE_VALUE_FIELD.key(), fieldName));
+              }
+              if (DataType.getFieldDataTypes(physicalDataType)
+                      .get(fieldIndex)
+                      .getLogicalType()
+                      .getTypeRoot()
+                  != LogicalTypeRoot.VARCHAR) {
+                throw new ValidationException(
+                    String.format(
+                        "Physical field '%s' configured by '%s' must have type STRING.",
+                        fieldName, SCAN_DESER_FAILURE_VALUE_FIELD.key()));
+              }
+            });
   }
 
   private DeserFailureHandlerOptions() {}

@@ -139,6 +139,7 @@ public class SafeUpsertKafkaDynamicTableFactory
         options.add(SCAN_BOUNDED_TIMESTAMP_MILLIS);
         options.add(SCAN_DESER_FAILURE_HANDLER);
         options.add(SCAN_DESER_FAILURE_TOPIC);
+        options.add(SCAN_DESER_FAILURE_VALUE_FIELD);
         options.add(SCAN_RATE_LIMIT_RECORDS_PER_SECOND);
         options.add(DELIVERY_GUARANTEE);
         options.add(TRANSACTIONAL_ID_PREFIX);
@@ -194,6 +195,9 @@ public class SafeUpsertKafkaDynamicTableFactory
 
         final BoundedOptions boundedOptions = getBoundedOptions(tableOptions);
 
+        final DataType physicalDataType = context.getPhysicalRowDataType();
+        validateDlqValueField(tableOptions, physicalDataType);
+
         final DeserFailureHandler deserFailureHandler =
                 DeserFailureHandler.of(tableOptions, properties);
 
@@ -206,7 +210,7 @@ public class SafeUpsertKafkaDynamicTableFactory
                 Long.toString(partitionDiscoveryInterval.toMillis()));
 
         return new SafeKafkaDynamicSource(
-                context.getPhysicalRowDataType(),
+                physicalDataType,
                 keyDecodingFormat,
                 new DecodingFormatWrapper(valueDecodingFormat),
                 keyValueProjections.f0,

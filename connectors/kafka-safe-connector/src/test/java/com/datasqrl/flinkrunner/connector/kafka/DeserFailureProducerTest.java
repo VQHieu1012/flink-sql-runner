@@ -15,17 +15,22 @@
  */
 package com.datasqrl.flinkrunner.connector.kafka;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.Properties;
+import org.apache.flink.shaded.jackson2.com.fasterxml.jackson.databind.ObjectMapper;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.producer.KafkaProducer;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.mockito.MockedConstruction;
 
 public class DeserFailureProducerTest {
@@ -40,26 +45,36 @@ public class DeserFailureProducerTest {
   }
 
   @Test
-  void send_shouldInitializeKafkaProducerAndSendRecord() {
+  void send_shouldInitializeKafkaProducerAndSendRecord() throws Exception {
     try (MockedConstruction<KafkaProducer> mocked = mockConstruction(KafkaProducer.class)) {
       DeserFailureProducer producer = new DeserFailureProducer(TOPIC, consumerProps);
 
       byte[] key = "key".getBytes();
-      byte[] value = "value".getBytes();
+      byte[] value = "{\"name\":\"Tiếng Việt\"}\n".getBytes(StandardCharsets.UTF_8);
       ConsumerRecord<byte[], byte[]> record = new ConsumerRecord<>(TOPIC, 0, 0L, key, value);
 
-      producer.send(record);
+      IOException error = new IOException("Invalid \"value\"\nnext line");
+      producer.send(record, error);
 
       KafkaProducer<byte[], byte[]> kafkaProducer = mocked.constructed().get(0);
-      verify(kafkaProducer).send(any(ProducerRecord.class));
+      ArgumentCaptor<ProducerRecord> captor = ArgumentCaptor.forClass(ProducerRecord.class);
+      verify(kafkaProducer).send(captor.capture());
+      ProducerRecord<byte[], byte[]> sent = captor.getValue();
+      var payload = new ObjectMapper().readTree(sent.value());
+      assertThat(sent.topic()).isEqualTo(TOPIC);
+      assertThat(sent.key()).isEqualTo(key);
+      assertThat(payload.size()).isEqualTo(3);
+      assertThat(payload.get("value").asText())
+          .isEqualTo(new String(value, StandardCharsets.UTF_8));
+      assertThat(payload.get("error_message").asText()).isEqualTo(error.getMessage());
     }
   }
 
   @Test
-  void send_shouldLogWhenRecordIsNullAndNotSendAnything() {
+  void send_shouldLogWhenRecordIsNullAndNotSendAnything() throws Exception {
     try (MockedConstruction<KafkaProducer> mocked = mockConstruction(KafkaProducer.class)) {
       DeserFailureProducer producer = new DeserFailureProducer(TOPIC, consumerProps);
-      producer.send(null);
+      producer.send(null, new IOException("Failure"));
 
       KafkaProducer<byte[], byte[]> kafkaProducer = mocked.constructed().get(0);
       verify(kafkaProducer, never()).send(any());

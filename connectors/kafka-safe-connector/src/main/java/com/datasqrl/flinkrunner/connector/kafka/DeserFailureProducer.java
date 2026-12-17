@@ -17,8 +17,12 @@ package com.datasqrl.flinkrunner.connector.kafka;
 
 import static org.apache.flink.util.Preconditions.checkNotNull;
 
+import java.io.IOException;
 import java.io.Serializable;
+import java.nio.charset.StandardCharsets;
 import java.util.Properties;
+import org.apache.flink.shaded.jackson2.com.fasterxml.jackson.databind.JsonNode;
+import org.apache.flink.shaded.jackson2.com.fasterxml.jackson.databind.ObjectMapper;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.producer.KafkaProducer;
 import org.apache.kafka.clients.producer.ProducerConfig;
@@ -31,14 +35,21 @@ class DeserFailureProducer implements Serializable {
 
   private static final Logger LOG = LoggerFactory.getLogger(DeserFailureProducer.class);
   private static final long serialVersionUID = 1L;
+  private static final ObjectMapper MAPPER = new ObjectMapper();
 
   private final String topic;
+  private final String valueField;
   private final Properties producerProps;
 
   private transient KafkaProducer<byte[], byte[]> producer;
 
   DeserFailureProducer(String topic, Properties consumerProps) {
+    this(topic, null, consumerProps);
+  }
+
+  DeserFailureProducer(String topic, String valueField, Properties consumerProps) {
     this.topic = checkNotNull(topic);
+    this.valueField = valueField;
 
     producerProps = new Properties();
     producerProps.putAll(consumerProps);
@@ -52,7 +63,7 @@ class DeserFailureProducer implements Serializable {
     producer = new KafkaProducer<>(producerProps);
   }
 
-  void send(ConsumerRecord<byte[], byte[]> record) {
+  void send(ConsumerRecord<byte[], byte[]> record, IOException error) throws IOException {
     if (producer == null) {
       init();
     }
@@ -60,12 +71,40 @@ class DeserFailureProducer implements Serializable {
     if (record == null) {
       LOG.info("Unable to send deserialization failed record: Record was null.");
     } else {
+      var payload = MAPPER.createObjectNode();
+      payload.put("step", "message_read");
+      payload.put("value", getValue(record.value()));
+      payload.put("error_message", error.getMessage() == null ? "" : error.getMessage());
       producer.send(
-          new ProducerRecord<>(topic, null, null, record.key(), record.value(), record.headers()));
+          new ProducerRecord<>(
+              topic,
+              null,
+              null,
+              record.key(),
+              MAPPER.writeValueAsBytes(payload),
+              record.headers()));
     }
   }
 
   public String getTopic() {
     return topic;
+  }
+
+  private String getValue(byte[] value) throws IOException {
+    if (value == null) {
+      return "";
+    }
+    String document = new String(value, StandardCharsets.UTF_8);
+    if (valueField == null) {
+      return document;
+    }
+    try {
+      JsonNode documentNode = MAPPER.readTree(value);
+      JsonNode field = documentNode == null ? null : documentNode.get(valueField);
+      return field != null && field.isTextual() ? field.textValue() : "";
+    } catch (IOException e) {
+      LOG.warn("Unable to read configured DLQ value field '{}' from the record.", valueField, e);
+      return "";
+    }
   }
 }

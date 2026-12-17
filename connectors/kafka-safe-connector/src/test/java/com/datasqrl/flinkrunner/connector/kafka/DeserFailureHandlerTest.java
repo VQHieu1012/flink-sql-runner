@@ -73,10 +73,11 @@ class DeserFailureHandlerTest {
     DeserFailureHandler handler =
         new DeserFailureHandler(DeserFailureHandlerType.KAFKA, mockProducer);
 
-    doThrow(new IOException("Failure")).when(mockDeserCaller).call();
+    IOException error = new IOException("Failure");
+    doThrow(error).when(mockDeserCaller).call();
 
     handler.deserWithFailureHandling(mockRecord, mockDeserCaller);
 
-    verify(mockProducer).send(mockRecord);
+    verify(mockProducer).send(mockRecord, error);
   }
 }

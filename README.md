@@ -268,6 +268,12 @@ In addition to the configuration options exposed by the original kafka connector
 | scan.deser-failure.topic   | -       | String | The topic for the dead-letter-queue that failed messages are written to. Required when the handler is configured to `kafka`.      |
 
 > [!NOTE]  
+Failed records are written with a UTF-8 JSON value containing `value` (the original value decoded as UTF-8) and `error_message` (the deserialization exception message). Both fields are strings; null values or exception messages become empty strings. The original Kafka key and headers are preserved.
+
+```json
+{"value":"original message","error_message":"deserialization error"}
+```
+
 > The dead-letter-queue producer will use the same Kafka configuration that is provided for the Flink SQL table that reads the data.
 
 ### Kafka Records Without a Key
